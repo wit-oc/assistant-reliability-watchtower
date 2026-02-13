@@ -5,7 +5,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .types import ProbeResult, ProbeStatus, RunSummary
+from .probes import run_suite_by_name
+from .types import RunSummary
 
 
 def _now_iso() -> str:
@@ -13,13 +14,9 @@ def _now_iso() -> str:
 
 
 def run_suite(suite: str) -> RunSummary:
-    """Runner skeleton for ARW v1.
-
-    Probe implementations are added in T4. For now, this emits a deterministic
-    scaffold artifact with no probe results.
-    """
+    """Run a deterministic probe suite and return typed summary output."""
     started = _now_iso()
-    results: list[ProbeResult] = []
+    results = run_suite_by_name(suite)
     finished = _now_iso()
     return RunSummary(suite=suite, started_at=started, finished_at=finished, results=results)
 
