@@ -5,6 +5,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .alert import build_immediate_alert, persist_immediate_alert
 from .digest import build_daily_digest, persist_daily_digest
 from .probes import run_suite_by_name
 from .types import RunSummary
@@ -49,6 +50,11 @@ def build_parser() -> argparse.ArgumentParser:
         default="artifacts/arw",
         help="Artifact output directory (default: artifacts/arw)",
     )
+    parser.add_argument(
+        "--immediate-alert",
+        action="store_true",
+        help="When probe failures occur, emit immediate alert artifacts (JSON + Markdown)",
+    )
     return parser
 
 
@@ -64,7 +70,15 @@ def main() -> int:
 
     summary = run_suite(args.suite)
     out_path = persist_summary(summary, out_dir)
-    print(out_path)
+
+    outputs: list[str] = [str(out_path)]
+    if args.immediate_alert:
+        alert = build_immediate_alert(summary)
+        if alert is not None:
+            alert_json, alert_md = persist_immediate_alert(alert, out_dir)
+            outputs.extend([str(alert_json), str(alert_md)])
+
+    print(" ".join(outputs))
     return 0
 
 

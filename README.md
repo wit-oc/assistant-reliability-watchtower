@@ -30,6 +30,12 @@ make smoke
 
 The command writes a deterministic JSON artifact path to stdout.
 
+To emit immediate alert artifacts on severe regressions (failures), run:
+
+```bash
+python3 -m arw.run --suite smoke --immediate-alert --out-dir artifacts/arw
+```
+
 For operator workflow and triage steps, see `docs/OPERATOR_RUNBOOK.md`.
 
 ## Build / ship / deploy model

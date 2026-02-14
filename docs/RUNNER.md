@@ -27,6 +27,12 @@ Run probes:
 python3 -m arw.run --suite smoke --out-dir artifacts/arw
 ```
 
+Run probes with severe-regression immediate alert artifacts enabled:
+
+```bash
+python3 -m arw.run --suite smoke --immediate-alert --out-dir artifacts/arw
+```
+
 Generate daily digest (last 24h by default):
 
 ```bash
