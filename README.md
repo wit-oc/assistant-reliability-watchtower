@@ -25,10 +25,12 @@ ARW is built to catch those early.
 ## Quickstart
 
 ```bash
-python3 -m arw.run --suite smoke --out-dir artifacts/arw
+make smoke
 ```
 
 The command writes a deterministic JSON artifact path to stdout.
+
+For operator workflow and triage steps, see `docs/OPERATOR_RUNBOOK.md`.
 
 ## Build / ship / deploy model
 

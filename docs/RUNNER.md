@@ -12,6 +12,15 @@ Current runner supports deterministic probe execution and digest artifact genera
 
 ## Commands
 
+Operator shortcuts:
+
+```bash
+make smoke
+make digest
+make digest-48
+make verify
+```
+
 Run probes:
 
 ```bash
