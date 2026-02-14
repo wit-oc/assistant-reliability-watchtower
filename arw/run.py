@@ -5,6 +5,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .digest import build_daily_digest, persist_daily_digest
 from .probes import run_suite_by_name
 from .types import RunSummary
 
@@ -33,6 +34,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Assistant Reliability Watchtower runner")
     parser.add_argument("--suite", default="smoke", help="Probe suite name (default: smoke)")
     parser.add_argument(
+        "--daily-digest",
+        action="store_true",
+        help="Generate a daily digest from prior run artifacts instead of running probes",
+    )
+    parser.add_argument(
+        "--window-hours",
+        type=int,
+        default=24,
+        help="Digest lookback window in hours (default: 24)",
+    )
+    parser.add_argument(
         "--out-dir",
         default="artifacts/arw",
         help="Artifact output directory (default: artifacts/arw)",
@@ -42,8 +54,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = build_parser().parse_args()
+    out_dir = Path(args.out_dir)
+
+    if args.daily_digest:
+        digest = build_daily_digest(out_dir=out_dir, window_hours=args.window_hours)
+        json_path, md_path = persist_daily_digest(digest, out_dir)
+        print(f"{json_path} {md_path}")
+        return 0
+
     summary = run_suite(args.suite)
-    out_path = persist_summary(summary, Path(args.out_dir))
+    out_path = persist_summary(summary, out_dir)
     print(out_path)
     return 0
 

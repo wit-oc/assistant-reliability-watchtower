@@ -1,0 +1,127 @@
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from .types import ProbeStatus
+
+
+@dataclass(frozen=True)
+class DigestWindow:
+    started_at: datetime
+    finished_at: datetime
+
+
+def _parse_iso8601(value: str) -> datetime:
+    normalized = value.replace("Z", "+00:00")
+    parsed = datetime.fromisoformat(normalized)
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _window(hours: int, now: datetime | None = None) -> DigestWindow:
+    end = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    start = end - timedelta(hours=hours)
+    return DigestWindow(started_at=start, finished_at=end)
+
+
+def _iter_run_summaries(out_dir: Path) -> list[dict[str, Any]]:
+    runs: list[dict[str, Any]] = []
+    for path in sorted(out_dir.glob("arw-*.json")):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload["_artifact_path"] = str(path)
+        runs.append(payload)
+    return runs
+
+
+def _status_key(raw: str) -> ProbeStatus:
+    return ProbeStatus(raw)
+
+
+def build_daily_digest(*, out_dir: Path, window_hours: int = 24) -> dict[str, Any]:
+    window = _window(hours=window_hours)
+    source_runs = _iter_run_summaries(out_dir)
+
+    selected = []
+    for run in source_runs:
+        finished_at = _parse_iso8601(run["finished_at"])
+        if window.started_at <= finished_at <= window.finished_at:
+            selected.append(run)
+
+    totals = {status.value: 0 for status in ProbeStatus}
+    suite_breakdown: dict[str, dict[str, int]] = {}
+
+    for run in selected:
+        suite = run.get("suite", "unknown")
+        suite_counts = run.get("counts", {})
+        suite_bucket = suite_breakdown.setdefault(
+            suite,
+            {status.value: 0 for status in ProbeStatus},
+        )
+        for raw_status in ("pass", "fail", "degraded"):
+            count = int(suite_counts.get(raw_status, 0))
+            totals[raw_status] += count
+            suite_bucket[raw_status] += count
+
+    severity = "severe" if totals["fail"] > 0 else ("warning" if totals["degraded"] > 0 else "healthy")
+
+    return {
+        "kind": "daily_digest",
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "window": {
+            "hours": window_hours,
+            "started_at": window.started_at.isoformat(timespec="seconds"),
+            "finished_at": window.finished_at.isoformat(timespec="seconds"),
+        },
+        "run_count": len(selected),
+        "totals": totals,
+        "severity": severity,
+        "suite_breakdown": suite_breakdown,
+        "source_artifacts": [run["_artifact_path"] for run in selected],
+    }
+
+
+def render_digest_markdown(digest: dict[str, Any]) -> str:
+    totals = digest["totals"]
+    lines = [
+        "# ARW Daily Digest",
+        "",
+        f"- Generated: {digest['generated_at']}",
+        f"- Window: last {digest['window']['hours']}h",
+        f"- Runs: {digest['run_count']}",
+        f"- Severity: {digest['severity']}",
+        "",
+        "## Totals",
+        f"- pass: {totals['pass']}",
+        f"- degraded: {totals['degraded']}",
+        f"- fail: {totals['fail']}",
+        "",
+        "## Suites",
+    ]
+
+    if not digest["suite_breakdown"]:
+        lines.append("- no runs in window")
+    else:
+        for suite, counts in digest["suite_breakdown"].items():
+            lines.append(
+                f"- {suite}: pass={counts['pass']}, degraded={counts['degraded']}, fail={counts['fail']}"
+            )
+
+    return "\n".join(lines) + "\n"
+
+
+def persist_daily_digest(digest: dict[str, Any], out_dir: Path) -> tuple[Path, Path]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+    json_path = out_dir / f"arw-digest-{stamp}.json"
+    json_path.write_text(json.dumps(digest, indent=2) + "\n", encoding="utf-8")
+
+    md_path = out_dir / f"arw-digest-{stamp}.md"
+    md_path.write_text(render_digest_markdown(digest), encoding="utf-8")
+
+    return json_path, md_path
