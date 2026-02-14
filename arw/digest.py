@@ -30,11 +30,26 @@ def _window(hours: int, now: datetime | None = None) -> DigestWindow:
 
 
 def _iter_run_summaries(out_dir: Path) -> list[dict[str, Any]]:
+    """Load only probe-run artifacts (skip digest/invalid artifacts safely)."""
     runs: list[dict[str, Any]] = []
+    required_fields = {"suite", "counts", "finished_at"}
+
     for path in sorted(out_dir.glob("arw-*.json")):
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            continue
+
+        # Skip non-run artifacts (e.g. prior daily digest JSONs)
+        if payload.get("kind") == "daily_digest":
+            continue
+
+        if not required_fields.issubset(payload.keys()):
+            continue
+
         payload["_artifact_path"] = str(path)
         runs.append(payload)
+
     return runs
 
 
