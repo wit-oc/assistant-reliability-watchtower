@@ -8,6 +8,12 @@ from typing import Any
 
 from .types import ProbeStatus
 
+TEST_INTENT_MAP = {
+    "routing_smoke": "Checks message routing precedence for known fixtures (/task, @mention, default) to prevent command misrouting.",
+    "think_state_consistency": "Checks configured think-state profile labels against runtime-reported labels to catch silent policy drift.",
+    "recall_smoke": "Checks minimum recall hits for core safety/ops concepts (Notion source-of-truth, local-first recall, secret handling).",
+}
+
 
 @dataclass(frozen=True)
 class DigestWindow:
@@ -172,6 +178,19 @@ def render_digest_markdown(digest: dict[str, Any]) -> str:
                     f"degraded={status_counts.get('degraded', 0)}, "
                     f"fail={status_counts.get('fail', 0)}"
                 )
+
+    lines.extend(["", "## Test intent (what + why)"])
+    if not probe_breakdown:
+        lines.append("- no tests observed in window")
+    else:
+        seen_tests: set[str] = set()
+        for details in probe_breakdown.values():
+            for test_name in details.get("tests", {}).keys():
+                seen_tests.add(test_name)
+
+        for test_name in sorted(seen_tests):
+            intent = TEST_INTENT_MAP.get(test_name, "Intent summary not yet defined.")
+            lines.append(f"- {test_name}: {intent}")
 
     return "\n".join(lines) + "\n"
 
