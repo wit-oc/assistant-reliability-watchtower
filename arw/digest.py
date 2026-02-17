@@ -69,6 +69,7 @@ def build_daily_digest(*, out_dir: Path, window_hours: int = 24) -> dict[str, An
 
     totals = {status.value: 0 for status in ProbeStatus}
     suite_breakdown: dict[str, dict[str, int]] = {}
+    probe_breakdown: dict[str, dict[str, Any]] = {}
 
     for run in selected:
         suite = run.get("suite", "unknown")
@@ -81,6 +82,31 @@ def build_daily_digest(*, out_dir: Path, window_hours: int = 24) -> dict[str, An
             count = int(suite_counts.get(raw_status, 0))
             totals[raw_status] += count
             suite_bucket[raw_status] += count
+
+        probe_bucket = probe_breakdown.setdefault(
+            suite,
+            {
+                "run_count": 0,
+                "tests": {},
+            },
+        )
+        probe_bucket["run_count"] += 1
+        for result in run.get("results", []):
+            probe_name = str(result.get("name", "unknown_test"))
+            probe_status = str(result.get("status", "unknown"))
+            test_bucket = probe_bucket["tests"].setdefault(
+                probe_name,
+                {
+                    "pass": 0,
+                    "degraded": 0,
+                    "fail": 0,
+                    "unknown": 0,
+                },
+            )
+            if probe_status in test_bucket:
+                test_bucket[probe_status] += 1
+            else:
+                test_bucket["unknown"] += 1
 
     severity = "severe" if totals["fail"] > 0 else ("warning" if totals["degraded"] > 0 else "healthy")
 
@@ -96,6 +122,7 @@ def build_daily_digest(*, out_dir: Path, window_hours: int = 24) -> dict[str, An
         "totals": totals,
         "severity": severity,
         "suite_breakdown": suite_breakdown,
+        "probe_breakdown": probe_breakdown,
         "source_artifacts": [run["_artifact_path"] for run in selected],
     }
 
@@ -125,6 +152,26 @@ def render_digest_markdown(digest: dict[str, Any]) -> str:
             lines.append(
                 f"- {suite}: pass={counts['pass']}, degraded={counts['degraded']}, fail={counts['fail']}"
             )
+
+    lines.extend(["", "## Tests (by suite)"])
+    probe_breakdown = digest.get("probe_breakdown", {})
+    if not probe_breakdown:
+        lines.append("- no test-level details in window")
+    else:
+        for suite, details in probe_breakdown.items():
+            lines.append(f"- {suite} (runs={details.get('run_count', 0)}):")
+            tests = details.get("tests", {})
+            if not tests:
+                lines.append("  - no test results recorded")
+                continue
+            for test_name in sorted(tests.keys()):
+                status_counts = tests[test_name]
+                lines.append(
+                    "  - "
+                    f"{test_name}: pass={status_counts.get('pass', 0)}, "
+                    f"degraded={status_counts.get('degraded', 0)}, "
+                    f"fail={status_counts.get('fail', 0)}"
+                )
 
     return "\n".join(lines) + "\n"
 
