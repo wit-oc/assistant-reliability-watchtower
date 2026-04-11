@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from time import perf_counter
+from typing import Callable
 
 from .types import ProbeResult, ProbeStatus
 
@@ -138,11 +141,25 @@ def probe_recall_smoke() -> ProbeResult:
     )
 
 
+def _run_timed_probe(probe_fn: Callable[[], ProbeResult]) -> ProbeResult:
+    started = perf_counter()
+    result = probe_fn()
+    runtime_ms = max(0, int(round((perf_counter() - started) * 1000)))
+    evidence = dict(result.evidence)
+    evidence["runtime_ms"] = runtime_ms
+    evidence.setdefault(
+        "evidence_recorded_at",
+        datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    )
+    result.evidence = evidence
+    return result
+
+
 def run_smoke_suite() -> list[ProbeResult]:
     return [
-        probe_routing(),
-        probe_think_state_consistency(),
-        probe_recall_smoke(),
+        _run_timed_probe(probe_routing),
+        _run_timed_probe(probe_think_state_consistency),
+        _run_timed_probe(probe_recall_smoke),
     ]
 
 
@@ -151,9 +168,9 @@ def run_suite_by_name(suite: str) -> list[ProbeResult]:
     if normalized in {"smoke", "full"}:
         return run_smoke_suite()
     if normalized == "routing":
-        return [probe_routing()]
+        return [_run_timed_probe(probe_routing)]
     if normalized in {"think", "think-state", "state"}:
-        return [probe_think_state_consistency()]
+        return [_run_timed_probe(probe_think_state_consistency)]
     if normalized in {"recall", "recall-smoke"}:
-        return [probe_recall_smoke()]
+        return [_run_timed_probe(probe_recall_smoke)]
     raise ValueError(f"unknown suite: {suite}")

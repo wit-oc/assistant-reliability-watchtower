@@ -71,6 +71,9 @@ class ImmediateAlertFormatTests(unittest.TestCase):
             alert["failed_probes"][0]["suggested_remediation"],
             "Revert routing guard to last known-good config.",
         )
+        self.assertIn("dedup", alert)
+        self.assertEqual(alert["dedup"]["reason"], "first_severe_alert")
+        self.assertFalse(alert["dedup"]["suppressed"])
 
         # Ensure generated timestamp is valid ISO-8601.
         datetime.fromisoformat(alert["generated_at"])
@@ -86,6 +89,7 @@ class ImmediateAlertFormatTests(unittest.TestCase):
         self.assertIn("## Confidence", md)
         self.assertIn("## Repro steps", md)
         self.assertIn("## Best next action", md)
+        self.assertIn("## Deduplication gate", md)
 
 
 if __name__ == "__main__":
